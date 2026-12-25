@@ -4,11 +4,12 @@
     "production": {},
     "preview": {}
   },
-  // Prebuilt deploys: run `npx @aws-amplifygen3/adapter-nextjs` locally, then
+  // Prebuilt deploys: run `npx @aws-amplifygen3/adapter-nextjs@1.1.0` locally, then
   // `aws amplifygen3 deploy --prebuilt`. No git auto-build is connected.
+  // Pinned to 1.1.0 while 1.1.1 emits a >1.7 KB catch-all route regex Amplify edge rejects.
   "deploy": {
     "install": "npm ci",
-    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "build": "npx @aws-amplifygen3/adapter-nextjs@1.1.0",
     "output_directory": ".amplify"
   },
   "backend": {

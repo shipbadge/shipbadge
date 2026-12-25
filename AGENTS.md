@@ -11,7 +11,7 @@ Rules that apply here:
 
 - Use the Gen 3 CLI (`aws amplifygen3`) only. Never mix in Gen 2 (`npx ampx`).
 - Deploy to `preview` only. Production deploys, custom domains and deletes need the owner's explicit yes.
-- Deploys are prebuilt: `npx @aws-amplifygen3/adapter-nextjs` then `aws amplifygen3 deploy --prebuilt`.
+- Deploys are prebuilt: `npx @aws-amplifygen3/adapter-nextjs@1.1.0` (pass `SITE_INDEXABLE=true` for production prebuilt builds so pages emit `index, follow`) then `aws amplifygen3 deploy --prebuilt`. Pinned to `1.1.0` while `1.1.1` emits a >1.7 KB catch-all route regex Amplify edge rejects.
 - No git auto-build is connected to the Amplify app.
 - Schema changes are new files in `migrations/`; never edit an applied one.
 

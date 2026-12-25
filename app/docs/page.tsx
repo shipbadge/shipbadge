@@ -42,7 +42,10 @@ export default function DocsPage() {
 
       <H2>Web</H2>
       <P>
-        Paste a URL on the <L to="/scan">scanner</L>.
+        Paste a URL on the <L to="/scan">scanner</L>. Each finding includes a <Code>Copy fix</Code>{' '}
+        button (hidden on sample reports). Cached reports for non-example sites offer{' '}
+        <Code>Rescan live</Code> after a 60-second cooldown, showing automatic before/after score
+        deltas in your browser session.
       </P>
 
       <H2>CLI</H2>
@@ -74,7 +77,7 @@ export default function DocsPage() {
       <P>
         A remote MCP server (Streamable HTTP, no authentication) at <Code>{MCP_URL}</Code>, listed
         in the MCP registry as <Code>com.shipbadge/shipbadge</Code>. Tools: <Code>scan_site</Code> (
-        <Code>{'{url}'}</Code>) and <Code>explain_check</Code> (<Code>{'{check}'}</Code>).
+        <Code>{'{url, fresh?}'}</Code>) and <Code>explain_check</Code> (<Code>{'{check}'}</Code>).
       </P>
       <Pre>{`claude mcp add --transport http shipbadge ${MCP_URL}`}</Pre>
       <P gapTop>
@@ -95,8 +98,10 @@ export default function DocsPage() {
       <H2>HTTP API</H2>
       <Pre>{CURL}</Pre>
       <P gapTop>
-        Errors are JSON with a <Code>code</Code>, such as <Code>RATE_LIMITED</Code> (429, with{' '}
-        <Code>Retry-After</Code>).
+        Pass optional <Code>&quot;fresh&quot;: true</Code> in the JSON body to bypass the 10-minute
+        cache after a 60-second cooldown and verify a fix (uses 1 free scan; ignored on built-in
+        example sites). Errors are JSON with a <Code>code</Code>, such as <Code>RATE_LIMITED</Code>{' '}
+        (429, with <Code>Retry-After</Code>).
       </P>
       <UL>
         <li>

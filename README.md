@@ -89,7 +89,11 @@ the token), so a badge cannot pass for another site. Embed it as a link to the v
 - **Export.** "Download Markdown" (report plus fix prompt) and "Download JSON" on a result and on
   `/r/{id}`, generated in the browser.
 - **Copy AI fix prompt.** One combined prompt for every security finding and AI-readiness check,
-  ordered by severity. Scanned text is flattened, capped and fenced as untrusted data.
+  ordered by severity, plus per-finding **Copy fix** buttons (hidden on sample reports). Scanned text
+  is flattened, capped and fenced as untrusted data.
+- **Rescan live & score delta.** Cached reports for non-example sites offer **Rescan live**
+  (`"fresh": true`, after a 60-second cooldown; uses 1 free scan) and show automatic before/after
+  score and finding deltas stored in the browser session (no extra database tables).
 - **Sample report.** The made-up sample (`/scan?demo=1`, or "View sample" when the scanner is
   unavailable) has no fix prompt, and its exports are labelled as a sample with fictional findings.
 
@@ -172,19 +176,23 @@ Free, no key. Full description: [`/openapi.json`](https://shipbadge.com/openapi.
 [`/llms.txt`](https://shipbadge.com/llms.txt),
 [`/llms-full.txt`](https://shipbadge.com/llms-full.txt).
 
-| Endpoint                | Purpose                                                                     |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `POST /api/scan`        | Body `{"url": "https://..."}`; returns `{success, report, badge?, cached?}` |
-| `POST /api/share`       | Body `{"shareToken": "..."}`; returns `{success, id, path, expiresAt}`      |
-| `POST /api/mcp`         | Remote MCP server (see "Agents: MCP, CLI and GitHub Action" below)          |
-| `GET /api/capabilities` | What is checked, safety properties, link to the spec                        |
-| `GET /api/health`       | `{"status":"ok"}`                                                           |
+| Endpoint                | Purpose                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `POST /api/scan`        | Body `{"url": "https://...", "fresh"?: true}`; returns `{success, report, badge?, cached?}` |
+| `POST /api/share`       | Body `{"shareToken": "..."}`; returns `{success, id, path, expiresAt}`                      |
+| `POST /api/mcp`         | Remote MCP server (see "Agents: MCP, CLI and GitHub Action" below)                          |
+| `GET /api/capabilities` | What is checked, safety properties, link to the spec                                        |
+| `GET /api/health`       | `{"status":"ok"}`                                                                           |
 
 ```bash
 curl -X POST https://shipbadge.com/api/scan \
   -H "content-type: application/json" \
   -d '{"url":"https://staging.your-app.example"}'
 ```
+
+Passing `"fresh": true` bypasses the 10-minute cache (and the 60-minute popular-target cache) after
+a 60-second cooldown to verify a fix. It spends 1 free scan and is ignored on built-in example
+sites.
 
 Errors are JSON, `{"success": false, "error": "...", "code": "..."}`:
 
@@ -227,9 +235,9 @@ Private and local addresses are refused. Sent with a scheme, such as `http://loc
 `http://10.0.0.1`, they are stopped by the firewall with an HTML HTTP 403 before they reach the MCP
 server, so that answer is not JSON-RPC. A bare `localhost` gets a normal tool error.
 
-Tools: `scan_site` `{url}` (text summary plus the full report as `structuredContent`; a rate limit or
-blocked target is a tool error) and `explain_check` `{check}` (a methodology entry, no request to any
-site).
+Tools: `scan_site` `{url, fresh?}` (text summary plus the full report as `structuredContent`; a rate
+limit or blocked target is a tool error) and `explain_check` `{check}` (a methodology entry, no
+request to any site).
 
 ```bash
 # Claude Code
@@ -411,9 +419,12 @@ rules and SSRF guards as any scan.
 Deploys are prebuilt: build the adapter output locally (or in CI), then upload it.
 
 ```bash
-npx @aws-amplifygen3/adapter-nextjs
+npx @aws-amplifygen3/adapter-nextjs@1.1.0
 aws amplifygen3 deploy --prebuilt
 ```
+
+Note: the adapter is pinned to `1.1.0` because `1.1.1` emits a catch-all route regex rejected by
+Amplify's edge validator.
 
 Why prebuilt: the build then runs on your machine instead of the service, which saves free-plan
 build compute (measured 1.2 s service-side "Built" step prebuilt vs 21 s for a source build on the

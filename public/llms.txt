@@ -12,7 +12,7 @@ OpenAPI 3.1 spec: https://shipbadge.com/openapi.json
 ## Free scan API
 
 - Endpoint: `POST https://shipbadge.com/api/scan`
-- Body: JSON `{"url": "https://your-app.example"}`
+- Body: JSON `{"url": "https://your-app.example"}` (optional `"fresh": true` bypasses the 10-minute cache after a 60-second cooldown to verify a fix; uses 1 free scan and is ignored on built-in example sites)
 - Limit: 10 scans per day per IP address by default; the live value is in `/api/capabilities`. A recent result for the same site's home page (for the
   example sites on the scanner, up to 26 hours old) may be
   returned again without using a scan (`"cached": true`).
@@ -33,7 +33,7 @@ Example:
 ## MCP server, CLI and GitHub Action
 
 - Remote MCP server (Streamable HTTP, no auth, rate limited per IP): `https://shipbadge.com/api/mcp`
-  with tools `scan_site` and `explain_check`. Manifest: https://shipbadge.com/.well-known/mcp.json.
+  with tools `scan_site` (`{url, fresh?}`) and `explain_check`. Manifest: https://shipbadge.com/.well-known/mcp.json.
   Claude Code: `claude mcp add --transport http shipbadge https://shipbadge.com/api/mcp`
 - CLI: `npx shipbadge <url> [--json] [--fail-on high] [--allow-stale]` (npm package `shipbadge`).
   Exit codes: `0` success, `1` finding at or above `--fail-on`, `2` usage, network or other API error,
