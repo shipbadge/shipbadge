@@ -656,6 +656,10 @@
             "type": "string",
             "maxLength": 2048,
             "description": "A public http(s) URL or host name, for example https://your-app.example."
+          },
+          "fresh": {
+            "type": "boolean",
+            "description": "Bypass the 10-minute cache (after a 60-second cooldown) to verify a fix. Uses 1 free scan; ignored on built-in example sites."
           }
         }
       },

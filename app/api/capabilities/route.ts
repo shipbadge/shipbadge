@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** Edge-cacheable for 5 minutes, then served stale while it refreshes; the route itself stays dynamic. */
-const CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=86400';
+const CACHE_CONTROL = 'public, max-age=300, s-maxage=300, stale-while-revalidate=86400';
 
 export function GET() {
   const dailyScans = scanDailyLimitFromEnv();

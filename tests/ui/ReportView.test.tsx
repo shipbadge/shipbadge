@@ -386,3 +386,100 @@ describe('TlsReadinessCard', () => {
     expect(screen.getByText('Action needed')).toHaveAttribute('data-tone', 'crit');
   });
 });
+
+describe('ReportView rescan, delta, and per-finding Copy fix', () => {
+  const realReport = (url = 'https://my-app.dev/') =>
+    baseReport({
+      meta: {
+        scanId: 's-real',
+        targetUrl: url,
+        mode: 'quick',
+        startedAt: '2026-12-24T00:00:00.000Z',
+        completedAt: '2026-12-24T00:00:01.000Z',
+        pagesFetched: 3,
+        durationMs: 1000,
+      },
+      findings: [
+        {
+          id: 'f1',
+          severity: 'high',
+          category: 'headers',
+          title: 'Missing CSP',
+          description: 'No CSP.',
+          evidence: 'none',
+          remediation: 'Add a CSP header.',
+        },
+      ],
+    });
+
+  it('shows Rescan live on non-example cached reports and hides it on example/shared/sample reports', () => {
+    const onRescan = vi.fn();
+    const { rerender } = render(
+      <ReportView report={realReport()} cachedAgo="3 minutes ago" onRescan={onRescan} />,
+    );
+    const btn = screen.getByRole('button', { name: /Rescan live/i });
+    fireEvent.click(btn);
+    expect(onRescan).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ReportView
+        report={realReport('https://shipbadge.com/')}
+        cachedAgo="1 hour ago"
+        onRescan={onRescan}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Rescan live/i })).toBeNull();
+
+    rerender(
+      <ReportView report={realReport()} cachedAgo="3 minutes ago" shared onRescan={onRescan} />,
+    );
+    expect(screen.queryByRole('button', { name: /Rescan live/i })).toBeNull();
+
+    rerender(
+      <ReportView report={realReport()} cachedAgo="3 minutes ago" mock onRescan={onRescan} />,
+    );
+    expect(screen.queryByRole('button', { name: /Rescan live/i })).toBeNull();
+  });
+
+  it('shows cooldown text when rescanCooldown is true', () => {
+    render(
+      <ReportView
+        report={realReport()}
+        cachedAgo="less than a minute ago"
+        rescanCooldown
+        onRescan={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('cached-note')).toHaveTextContent(
+      /Scanned less than a minute ago — wait a minute/i,
+    );
+  });
+
+  it('renders scan-delta banner on live reports and hides it on shared/sample reports', () => {
+    const delta = {
+      prevSecurity: 54,
+      nextSecurity: 92,
+      securityDiff: 38,
+      prevAi: 70,
+      nextAi: 95,
+      aiDiff: 25,
+      resolvedCount: 3,
+      addedCount: 0,
+    };
+    const { rerender } = render(<ReportView report={realReport()} delta={delta} />);
+    expect(screen.getByTestId('scan-delta')).toHaveTextContent(
+      'Security +38 (54 → 92) · AI-ready +25 (70 → 95) · 3 findings fixed',
+    );
+    rerender(<ReportView report={realReport()} delta={delta} shared />);
+    expect(screen.queryByTestId('scan-delta')).toBeNull();
+    rerender(<ReportView report={realReport()} delta={delta} mock />);
+    expect(screen.queryByTestId('scan-delta')).toBeNull();
+  });
+
+  it('shows per-finding Copy fix on real reports and hides it on sample reports', () => {
+    const { rerender } = render(<ReportView report={realReport()} />);
+    expect(screen.getByRole('button', { name: 'Copy fix' })).toBeInTheDocument();
+    rerender(<ReportView report={realReport()} mock />);
+    expect(screen.queryByRole('button', { name: 'Copy fix' })).toBeNull();
+  });
+});

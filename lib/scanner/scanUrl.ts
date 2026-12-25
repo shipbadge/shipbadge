@@ -78,4 +78,7 @@ export const scanUrlSchema = z.unknown().transform((value, ctx) => {
   return url;
 });
 
-export const scanRequestBodySchema = z.object({ url: scanUrlSchema });
+export const scanRequestBodySchema = z.object({
+  url: scanUrlSchema,
+  fresh: z.boolean().optional(),
+});

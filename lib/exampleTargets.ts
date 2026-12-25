@@ -20,6 +20,9 @@ export const EXAMPLE_SCAN_URLS = [
  */
 export const EXAMPLE_CACHE_TTL_SEC = 26 * 60 * 60;
 
+/** Minimum wait before an explicit fresh rescan may bypass the normal cache for one target. */
+export const FRESH_COOLDOWN_SEC = 60;
+
 /** A plain home page: no path, query, credentials or port. */
 function isPlainHome(target: URL): boolean {
   return target.port === '' && target.pathname === '/' && target.search === '';

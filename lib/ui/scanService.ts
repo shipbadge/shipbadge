@@ -182,7 +182,10 @@ function validBadge(value: unknown): BadgeInfo | undefined {
 }
 
 /** Run one free quick scan through the same-origin API. Never throws. */
-export async function runFreeQuickScan(url: string): Promise<ScanRunResult> {
+export async function runFreeQuickScan(
+  url: string,
+  opts?: { fresh?: boolean },
+): Promise<ScanRunResult> {
   const normalized = normalizeScanUrl(url);
   if (!normalized) {
     return { ok: false, error: { kind: 'invalid_url', message: INVALID_URL_MESSAGE } };
@@ -193,7 +196,7 @@ export async function runFreeQuickScan(url: string): Promise<ScanRunResult> {
     res = await fetch(SCAN_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ url: normalized }),
+      body: JSON.stringify({ url: normalized, ...(opts?.fresh ? { fresh: true } : {}) }),
     });
   } catch {
     return { ok: false, error: { kind: 'network', message: SCAN_ERROR_MESSAGES.network } };

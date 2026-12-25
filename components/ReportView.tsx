@@ -16,10 +16,14 @@ import { gradeColor, gradeLabel, scoreToGrade } from '@/lib/ui/grade';
 import { SH, type SiteTone, TONES } from '@/lib/ui/theme/tokens';
 import { ReportActions } from '@/components/ReportActions';
 import { CiSnippet } from '@/components/CiSnippet';
+import { CopyButton } from '@/components/CopyButton';
 import { InfoTip } from '@/components/InfoTip';
+import { buildSingleFindingFixPrompt } from '@/lib/ui/fixPrompt';
+import type { ScanDelta } from '@/lib/ui/scanDelta';
 import { stripUrlQuery } from '@/lib/scanner/stripUrl';
 import { EXAMPLE_SCAN_URLS } from '@/lib/exampleTargets';
 import { badgeBlockers } from '@/lib/badge/eligibility';
+import { btnGhostSx, btnSmSx } from '@/lib/ui/theme/styles';
 import {
   FindingCard,
   FindingList,
@@ -46,8 +50,25 @@ function badgeHost(targetUrl: string | undefined): string | undefined {
   }
 }
 
-const FindingRow: React.FC<{ finding: ScanFinding }> = ({ finding }) => (
-  <FindingCard kind={finding.severity} title={finding.title} fix={finding.remediation}>
+const FindingRow: React.FC<{ report: ScanReport; finding: ScanFinding; sample?: boolean }> = ({
+  report,
+  finding,
+  sample,
+}) => (
+  <FindingCard
+    kind={finding.severity}
+    title={finding.title}
+    fix={finding.remediation}
+    action={
+      !sample ? (
+        <CopyButton
+          text={() => buildSingleFindingFixPrompt(report, finding)}
+          label="Copy fix"
+          compact
+        />
+      ) : undefined
+    }
+  >
     <Box component="p" sx={{ m: 0 }}>
       {finding.description}
     </Box>
@@ -319,6 +340,12 @@ export interface ReportViewProps {
   shareToken?: string | null;
   /** True on a public /r/<id> page: tagged as a shared report. */
   shared?: boolean;
+  /** Score and finding changes compared with the last scan of this origin in this session. */
+  delta?: ScanDelta | null;
+  /** Optional fresh rescan handler (bypass cache after 60s cooldown; uses 1 free scan). */
+  onRescan?: () => void;
+  /** True when the user asked for a fresh rescan inside the 60s cooldown and got cache back. */
+  rescanCooldown?: boolean;
 }
 
 const resultTagSx = {
@@ -342,6 +369,9 @@ export const ReportView: React.FC<ReportViewProps> = ({
   badge,
   shareToken,
   shared,
+  delta,
+  onRescan,
+  rescanCooldown,
 }) => {
   const grade = scoreToGrade(report.summary.score);
   const color = gradeColor(grade);
@@ -435,6 +465,58 @@ export const ReportView: React.FC<ReportViewProps> = ({
         </Box>
       </ScoreHeader>
 
+      {delta &&
+        !mock &&
+        !shared &&
+        (() => {
+          const improved =
+            delta.securityDiff > 0 ||
+            (delta.securityDiff === 0 &&
+              ((delta.aiDiff ?? 0) > 0 || delta.resolvedCount > delta.addedCount));
+          const regressed =
+            delta.securityDiff < 0 ||
+            (delta.securityDiff === 0 &&
+              ((delta.aiDiff ?? 0) < 0 || delta.addedCount > delta.resolvedCount));
+          const tone = improved ? TONES.mint : regressed ? TONES.high : TONES.muted;
+          const fmtDiff = (d: number) => (d > 0 ? `+${d}` : `${d}`);
+          const parts = [
+            `Security ${fmtDiff(delta.securityDiff)} (${delta.prevSecurity} → ${delta.nextSecurity})`,
+          ];
+          if (delta.prevAi !== null && delta.nextAi !== null && delta.aiDiff !== null) {
+            parts.push(`AI-ready ${fmtDiff(delta.aiDiff)} (${delta.prevAi} → ${delta.nextAi})`);
+          }
+          if (delta.resolvedCount > 0) {
+            parts.push(
+              `${delta.resolvedCount} ${delta.resolvedCount === 1 ? 'finding' : 'findings'} fixed`,
+            );
+          }
+          if (delta.addedCount > 0) {
+            parts.push(
+              `${delta.addedCount} new ${delta.addedCount === 1 ? 'finding' : 'findings'}`,
+            );
+          }
+          return (
+            <Box
+              role="status"
+              data-testid="scan-delta"
+              sx={{
+                mt: '18px',
+                p: '12px 16px',
+                borderRadius: '12px',
+                background: tone.bg,
+                border: `1px solid ${tone.fg}`,
+                fontSize: '13.5px',
+                color: SH.text,
+              }}
+            >
+              <Box component="strong" sx={{ color: tone.fg, mr: '6px' }}>
+                Compared with last scan:
+              </Box>
+              {parts.join(' · ')}
+            </Box>
+          );
+        })()}
+
       {staleAt != null && (
         <Box
           role="note"
@@ -468,14 +550,39 @@ export const ReportView: React.FC<ReportViewProps> = ({
             border: `1px solid ${SH.mintBorder}`,
             fontSize: '13.5px',
             color: SH.text,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px 14px',
           }}
         >
-          <Box component="strong" sx={{ color: SH.mint, mr: '6px' }}>
-            {isExample ? 'Example scan, refreshed daily.' : `Cached result from ${cachedAgo}.`}
+          <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
+            <Box component="strong" sx={{ color: SH.mint, mr: '6px' }}>
+              {isExample ? 'Example scan, refreshed daily.' : `Cached result from ${cachedAgo}.`}
+            </Box>
+            {isExample
+              ? `Last refreshed ${cachedAgo}. It did not use one of your free scans.`
+              : rescanCooldown
+                ? 'Scanned less than a minute ago — wait a minute before running another live scan.'
+                : 'This is a recent scan of the same site, so it did not use one of your free scans.'}
           </Box>
-          {isExample
-            ? `Last refreshed ${cachedAgo}. It did not use one of your free scans.`
-            : 'This is a recent scan of the same site, so it did not use one of your free scans.'}
+          {!isExample && !shared && !mock && onRescan && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <Box
+                component="button"
+                type="button"
+                aria-label="Rescan live (uses 1 free scan)"
+                onClick={onRescan}
+                sx={{ ...btnGhostSx, ...btnSmSx, minHeight: 44, fontSize: '13px' }}
+              >
+                Rescan live
+              </Box>
+              <Box component="span" sx={{ fontSize: '12px', color: SH.muted }}>
+                Uses 1 free scan
+              </Box>
+            </Box>
+          )}
         </Box>
       )}
 
@@ -539,7 +646,7 @@ export const ReportView: React.FC<ReportViewProps> = ({
       ) : (
         <FindingList label="Findings">
           {sorted.map((f) => (
-            <FindingRow key={f.id} finding={f} />
+            <FindingRow key={f.id} report={report} finding={f} sample={mock} />
           ))}
         </FindingList>
       )}

@@ -556,6 +556,17 @@ describe('scan_site output', () => {
     const r = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const scan = r.body.result.tools.find((t: { name: string }) => t.name === 'scan_site');
     expect(scan.description).toMatch(/untrusted/);
+    expect(scan.inputSchema.properties.fresh).toMatchObject({ type: 'boolean' });
+  });
+
+  it('forwards fresh: true from scan_site to /api/scan', async () => {
+    const spy = vi.spyOn(fakeDb, 'begin');
+    const host = uniqueSite();
+    const r = await rpc(call('scan_site', { url: `https://${host}/`, fresh: true }));
+    expect(r.body.result.isError).toBeFalsy();
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({ cacheTtlSec: 60, popularTtlSec: 0 }),
+    );
   });
 });
 

@@ -301,11 +301,19 @@ export interface FindingCardProps {
   title: string;
   children: React.ReactNode;
   fix: React.ReactNode;
+  action?: React.ReactNode;
   sx?: Record<string, unknown>;
 }
 
-/** One finding: severity pill, title, body, and a "Fix:" line. */
-export const FindingCard: React.FC<FindingCardProps> = ({ kind, title, children, fix, sx }) => (
+/** One finding: severity pill, title, body, a "Fix:" line, and an optional action button. */
+export const FindingCard: React.FC<FindingCardProps> = ({
+  kind,
+  title,
+  children,
+  fix,
+  action,
+  sx,
+}) => (
   <Box
     component="li"
     sx={{
@@ -329,11 +337,23 @@ export const FindingCard: React.FC<FindingCardProps> = ({ kind, title, children,
         {title}
       </Box>
       <Box sx={{ fontSize: '13.5px', color: SH.muted }}>{children}</Box>
-      <Box sx={{ mt: '7px', fontSize: '12.5px', color: SH.faint }}>
-        <Box component="b" sx={{ color: SH.mint, fontWeight: 700 }}>
-          Fix:
-        </Box>{' '}
-        {fix}
+      <Box
+        sx={{
+          mt: '7px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px 12px',
+        }}
+      >
+        <Box sx={{ flex: '1 1 220px', minWidth: 0, fontSize: '12.5px', color: SH.faint }}>
+          <Box component="b" sx={{ color: SH.mint, fontWeight: 700 }}>
+            Fix:
+          </Box>{' '}
+          {fix}
+        </Box>
+        {action}
       </Box>
     </Box>
   </Box>

@@ -20,6 +20,7 @@ import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
 import { mintBadgeToken } from '../../../lib/server/badge';
 import { mintShareToken } from '../../../lib/server/shareToken';
 import {
+  FRESH_COOLDOWN_SEC,
   POPULAR_CACHE_TTL_SEC,
   STALE_MAX_AGE_SEC,
   cacheTtlSecFor,
@@ -267,7 +268,7 @@ async function handle(request: Request, timing: Timing, trail: Trail): Promise<O
   //    URL the SSRF guard refuses on its face (blocked host or IP literal, bad scheme, denylist).
   //    The burst limiter above is what bounds these.
   if (!parsed.success) return scanError(400, SCAN_URL_HINT, 'INVALID_URL');
-  const { url } = parsed.data;
+  const { url, fresh } = parsed.data;
   setHost(targetHostname(url));
   let target: URL;
   try {
@@ -286,8 +287,10 @@ async function handle(request: Request, timing: Timing, trail: Trail): Promise<O
   //     database before it ever looks at the cache, so it stays blocked in memory for every target.
   const cacheKey = scanCacheKey(target);
   const cacheable = cacheKey !== null;
+  const isExample = cacheable && isExampleTarget(target);
+  const wantsFresh = fresh === true && cacheable && !isExample;
   const stillRefused = refusedSeconds(ipKey);
-  if (stillRefused > 0 && !(cacheable && refusedReason(ipKey) === 'daily_limit')) {
+  if (stillRefused > 0 && (wantsFresh || !(cacheable && refusedReason(ipKey) === 'daily_limit'))) {
     return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': String(stillRefused) });
   }
 
@@ -305,11 +308,15 @@ async function handle(request: Request, timing: Timing, trail: Trail): Promise<O
         dailyLimit: env.SCAN_DAILY_LIMIT,
         requestCeiling: env.SCAN_DAILY_REQUEST_CEILING,
         globalCap: env.SCAN_GLOBAL_DAILY_CAP,
-        cacheTtlSec: cacheable ? cacheTtlSecFor(target, env.SCAN_CACHE_TTL_SEC) : 0,
+        cacheTtlSec: wantsFresh
+          ? Math.min(FRESH_COOLDOWN_SEC, env.SCAN_CACHE_TTL_SEC)
+          : cacheable
+            ? cacheTtlSecFor(target, env.SCAN_CACHE_TTL_SEC)
+            : 0,
         targetCap: env.SCAN_TARGET_DAILY_CAP,
         // Only the pre-warmed cacheable pages are exempt; another path or port on those hosts is capped.
-        targetExempt: cacheable && isExampleTarget(target),
-        popularTtlSec: cacheable ? POPULAR_CACHE_TTL_SEC : 0,
+        targetExempt: isExample,
+        popularTtlSec: wantsFresh ? 0 : cacheable ? POPULAR_CACHE_TTL_SEC : 0,
         // A capped home page can still be answered with its last stored report.
         staleMaxSec: cacheable ? STALE_MAX_AGE_SEC : 0,
       });

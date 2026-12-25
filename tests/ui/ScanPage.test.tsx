@@ -418,4 +418,41 @@ describe('ScanClient (the /scan page)', () => {
     await waitFor(() => expect(runScan).toHaveBeenCalledWith('https://expired.badssl.com/'));
     expect(await screen.findByText('Live result')).toBeInTheDocument();
   });
+
+  it('runs a fresh rescan and displays the score delta banner on a cached report', async () => {
+    const first = buildMockScanReport('https://my-app.example/');
+    first.meta.scanId = 'scan-1';
+    first.summary.score = 60;
+    first.aiReadiness = { score: 70, checks: [], bots: {} };
+
+    const second = buildMockScanReport('https://my-app.example/');
+    second.meta.scanId = 'scan-2';
+    second.summary.score = 90;
+    second.aiReadiness = { score: 95, checks: [], bots: {} };
+    second.findings = [];
+
+    runScan
+      .mockResolvedValueOnce({
+        ok: true,
+        report: first,
+        cached: true,
+        cachedAt: new Date(Date.now() - 180_000).toISOString(),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        report: second,
+        cached: false,
+      });
+
+    renderPage();
+    startScan('https://my-app.example/');
+    const rescanBtn = await screen.findByRole('button', { name: /Rescan live/i });
+    expect(screen.queryByTestId('scan-delta')).toBeNull();
+
+    fireEvent.click(rescanBtn);
+    expect(await screen.findByTestId('scan-delta')).toHaveTextContent(
+      'Security +30 (60 → 90) · AI-ready +25 (70 → 95)',
+    );
+    expect(runScan).toHaveBeenNthCalledWith(2, 'https://my-app.example/', { fresh: true });
+  });
 });

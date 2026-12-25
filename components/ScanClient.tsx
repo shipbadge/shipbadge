@@ -11,6 +11,12 @@ import { SCAN_CHECKS } from '@/lib/ui/content';
 import { buildMockScanReport } from '@/lib/ui/mockScanReport';
 import { formatRetryAfter } from '@/lib/ui/formatRetryAfter';
 import {
+  computeScanDelta,
+  loadScanSnapshot,
+  recordScanSnapshot,
+  type ScanDelta,
+} from '@/lib/ui/scanDelta';
+import {
   formatCachedAgo,
   formatCompletedAt,
   normalizeScanUrl,
@@ -246,6 +252,8 @@ export const ScanClient: React.FC = () => {
   const [staleAt, setStaleAt] = useState<string | null>(null);
   const [badge, setBadge] = useState<BadgeInfo | null>(null);
   const [shareToken, setShareToken] = useState<string | null>(null);
+  const [scanDelta, setScanDelta] = useState<ScanDelta | null>(null);
+  const [rescanCooldown, setRescanCooldown] = useState(false);
   const [uiError, setUiError] = useState<ScanUiError | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   // Set when a scan or sample load produces a result, so the initial ?demo=1 render is left alone.
@@ -259,13 +267,17 @@ export const ScanClient: React.FC = () => {
     setStaleAt(null);
     setBadge(null);
     setShareToken(null);
+    setScanDelta(null);
+    setRescanCooldown(false);
     setUiError(null);
     revealResult.current = true;
     preloadReportChunks();
     setPhase('done');
   }, [urlInput]);
 
-  const scan = useCallback(async (target: string) => {
+  const scan = useCallback(async (target: string, opts?: { fresh?: boolean }) => {
+    const normalized = normalizeScanUrl(target);
+    const prevSnap = normalized ? loadScanSnapshot(normalized) : null;
     setUrlInput(target);
     setUiError(null);
     setReport(null);
@@ -273,9 +285,13 @@ export const ScanClient: React.FC = () => {
     setStaleAt(null);
     setBadge(null);
     setShareToken(null);
+    setScanDelta(null);
+    setRescanCooldown(false);
     setPhase('scanning');
     preloadReportChunks();
-    const result = await runFreeQuickScan(target);
+    const result = opts?.fresh
+      ? await runFreeQuickScan(target, { fresh: true })
+      : await runFreeQuickScan(target);
     if (result.ok) {
       setReport(result.report);
       setMock(false);
@@ -284,6 +300,9 @@ export const ScanClient: React.FC = () => {
       // Keep the result label even if its timestamp is unusable (''), not a live scan (null).
       setCachedAgo(result.cached ? (formatCachedAgo(result.cachedAt, Date.now()) ?? '') : null);
       setStaleAt(result.stale ? (formatCompletedAt(result.cachedAt) ?? '') : null);
+      setRescanCooldown(Boolean(opts?.fresh && result.cached));
+      setScanDelta(prevSnap ? computeScanDelta(prevSnap, result.report) : null);
+      recordScanSnapshot(result.report);
       revealResult.current = true;
       setPhase('done');
       return;
@@ -480,6 +499,11 @@ export const ScanClient: React.FC = () => {
                 staleAt={staleAt}
                 badge={badge}
                 shareToken={shareToken}
+                delta={mock ? null : scanDelta}
+                onRescan={
+                  mock ? undefined : () => void scan(report.meta.targetUrl, { fresh: true })
+                }
+                rescanCooldown={rescanCooldown}
               />
             </Box>
           )}
